@@ -23,7 +23,7 @@ public final class Commands {
             SPOTIFY_HOLDERS = 20, MUTE_SPOTIFY = 21, UNMUTE_SPOTIFY = 22, RESUMED_APP = 23,
             START_ALLOW = 24, SPOTIFY_FGS = 25, SPOTIFY_BG_STATE = 26, SPOTIFY_BG_ALLOW = 27,
             HUSH_USERS = 28, REMOVE_HUSH_COPY = 29, UNMUTE_MUSIC = 30, SPOTIFY_EXIT = 31,
-            MIUI_AUTOSTART = 32, MIUI_AUTOSTART_STATE = 33, SPOTIFY_HERE = 34, USB_DEBUGGING_OFF = 35;
+            MIUI_AUTOSTART = 32, MIUI_AUTOSTART_STATE = 33, SPOTIFY_HERE = 34, USB_DEBUGGING_OFF = 35, WIRELESS_DEBUGGING_OFF = 36;
 
     // Printed by `input` when the phone does not let the shell press keys: Xiaomi phones refuse it
     // unless "USB debugging (Security settings)" is on in Developer options.
@@ -98,6 +98,7 @@ public final class Commands {
             case USB_DEBUGGING_STATE: return "settings get global adb_enabled";
             case USB_DEBUGGING_ON: return "settings put global adb_enabled 1";
             case USB_DEBUGGING_OFF: return "settings put global adb_enabled 0 && settings get global adb_enabled";
+            case WIRELESS_DEBUGGING_OFF: return "settings put global adb_wifi_enabled 0";
             // Android Auto's stable connections to Spotify's content providers (it holds one while it
             // loads an item, e.g. at the start of an ad). Android kills an app that holds one when
             // Spotify is stopped, so a skip waits until there is none. One line per connection.

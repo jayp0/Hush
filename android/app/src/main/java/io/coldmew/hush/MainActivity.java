@@ -42,9 +42,9 @@ public class MainActivity extends Activity {
 
     private Prefs prefs;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private View optUpdate, optUpdateCheck;
+    private View optUpdate, optUpdateCheck, optAskDebugging;
     private android.app.AlertDialog updating;
-    private AlertDialog usbStopDialog;
+    private AlertDialog debugStopDialog;
     private View optSleep, optCar, statusDetails, setupSection, choiceSkip, choiceMute, choiceOff, optDns, optAuto;
     private ImageButton power;
     private TextView statusTitle, statusDesc;
@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
 
         power.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
-            if (prefs.enabled()) UsbDebuggingStop.stop(this, this::askUsbDebugging);
+            if (prefs.enabled()) DebuggingStop.stop(this, this::askDebugging);
             else turnOn();
             refresh();
         });
@@ -133,6 +133,13 @@ public class MainActivity extends Activity {
         });
         optAuto = row(R.id.opt_auto, R.string.opt_auto, R.string.opt_auto_desc);
         optAuto.setOnClickListener(v -> toggleAutoRestart());
+        optAskDebugging = row(R.id.opt_ask_debugging, R.string.opt_ask_debugging, R.string.opt_ask_debugging_desc);
+        optAskDebugging.setOnClickListener(v -> {
+            boolean ask = !prefs.askToTurnOffDebugging();
+            prefs.askToTurnOffDebugging(ask);
+            if (!ask) DebuggingStop.cancel(this);
+            refresh();
+        });
         optUpdate = row(R.id.opt_update, R.string.opt_update, R.string.opt_update);
         optUpdate.setOnClickListener(v -> startUpdate());
         optUpdateCheck = row(R.id.opt_update_check, R.string.opt_update_check, R.string.opt_update_check_desc);
@@ -162,34 +169,28 @@ public class MainActivity extends Activity {
         super.onNewIntent(i);
         if (i.getBooleanExtra(Updater.EXTRA_UPDATE, false)) startUpdate();
         if (i.getBooleanExtra(QuickTile.EXTRA_TURN_ON, false)) turnOn();
+        else askDebugging(prefs.debuggingStopRequest());
     }
 
-    private void askUsbDebugging(String request) {
-        if (isFinishing() || isDestroyed() || usbStopDialog != null || !UsbDebuggingStop.current(this, request)) return;
-        usbStopDialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.usb_stop_title)
-                .setMessage(R.string.usb_stop_question)
-                .setNegativeButton(R.string.usb_stop_keep,
-                        (dialog, which) -> UsbDebuggingStop.answer(this, request, false, result -> {}))
-                .setPositiveButton(R.string.usb_stop_disable, (dialog, which) ->
-                        UsbDebuggingStop.answer(this, request, true, disabled -> {
-                            if (disabled == null) return;
-                            if (isFinishing() || isDestroyed()) {
-                                UsbDebuggingStop.notifyResult(this, disabled);
-                            } else if (disabled) {
-                                toast(R.string.usb_stop_disabled);
-                            } else {
-                                new AlertDialog.Builder(this).setTitle(R.string.usb_stop_manual_title)
-                                        .setMessage(R.string.usb_stop_manual)
-                                        .setNegativeButton(android.R.string.cancel, null)
-                                        .setPositiveButton(R.string.usb_stop_settings, (d, w) ->
-                                                open(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
-                                        .show();
-                            }
-                        }))
-                .setOnCancelListener(dialog -> UsbDebuggingStop.answer(this, request, false, result -> {}))
-                .show();
-        usbStopDialog.setOnDismissListener(dialog -> usbStopDialog = null);
+    private void askDebugging(String request) {
+        if (isFinishing() || isDestroyed() || debugStopDialog != null || !DebuggingStop.current(this, request)) return;
+        debugStopDialog = DebuggingStop.confirmation(this, request, disabled -> {
+            if (disabled == null) return;
+            if (isFinishing() || isDestroyed()) {
+                DebuggingStop.notifyResult(this, disabled);
+            } else if (disabled) {
+                toast(R.string.debug_stop_disabled);
+            } else {
+                new AlertDialog.Builder(this).setTitle(R.string.debug_stop_manual_title)
+                        .setMessage(R.string.debug_stop_manual)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.debug_stop_settings, (d, w) ->
+                                open(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
+                        .show();
+            }
+        });
+        debugStopDialog.setOnDismissListener(dialog -> debugStopDialog = null);
+        debugStopDialog.show();
     }
 
     // Update to the latest release: Hush checks, downloads and verifies it, then installs it
@@ -216,7 +217,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        askUsbDebugging(prefs.usbDebuggingRequest());
+        askDebugging(prefs.debuggingStopRequest());
         Events.listen(refreshEvents);
         HushHelper.addListener(helperChanged);
         ui.post(ticker);
@@ -242,7 +243,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (usbStopDialog != null) usbStopDialog.dismiss();
+        if (debugStopDialog != null) debugStopDialog.dismiss();
         super.onDestroy();
         try {
             Shizuku.removeBinderReceivedListener(binderUp);
@@ -450,7 +451,7 @@ public class MainActivity extends Activity {
     // ---- rendering ----
 
     private void refresh() {
-        if (hasWindowFocus() && !UsbDebuggingStop.canNotify(this)) askUsbDebugging(prefs.usbDebuggingRequest());
+        if (hasWindowFocus() && !DebuggingStop.canNotify(this)) askDebugging(prefs.debuggingStopRequest());
         boolean on = prefs.enabled();
         boolean listener = Hush.listenerEnabled(this);
         boolean shizuku = Shell.ready();
@@ -501,6 +502,10 @@ public class MainActivity extends Activity {
         ((TextView) optSleep.findViewById(R.id.summary)).setText(SleepTimer.describe(this));
         ((TextView) optCar.findViewById(R.id.summary)).setText(carDesc());
         renderAutoRestart();
+        boolean askDebugging = prefs.askToTurnOffDebugging();
+        ((Switch) optAskDebugging.findViewById(R.id.toggle)).setChecked(askDebugging);
+        if (Build.VERSION.SDK_INT >= 30)
+            optAskDebugging.setStateDescription(getString(askDebugging ? R.string.state_on : R.string.state_off));
         String latest = prefs.latestVersion(), current = Updater.version(this);
         ((TextView) optUpdate.findViewById(R.id.summary)).setText(Updater.newer(latest, current)
                 ? (prefs.latestSummary().isEmpty() ? getString(R.string.opt_update_available_plain, latest)

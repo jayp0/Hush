@@ -384,22 +384,26 @@ final class HelperControl {
         return true;
     }
 
-    static void checkUsbDebugging(Context c, java.util.function.Consumer<Boolean> result) {
-        // Android hides ADB_ENABLED from third-party settings reads. Only a live privileged
-        // backend can distinguish a confirmed enabled switch from an off or unknown one.
+    static void checkDebugging(Context c, java.util.function.Consumer<Boolean> result) {
+        // Android hides ADB_ENABLED from third-party reads. Check it through the live backend.
         worker.execute(() -> {
-            boolean enabled = "1".equals(Shell.run(Commands.USB_DEBUGGING_STATE).trim());
+            boolean enabled = debuggingOn(c) || "1".equals(Shell.run(Commands.USB_DEBUGGING_STATE).trim());
             main.post(() -> result.accept(enabled));
         });
     }
 
-    static void disableUsbDebugging(Context c, java.util.function.BooleanSupplier stillStopped,
-                                    java.util.function.Consumer<Boolean> finished) {
-        // Run after in-flight helper work that could have enabled USB debugging.
+    static void disableDebugging(Context c, java.util.function.BooleanSupplier stillStopped,
+                                 java.util.function.Consumer<Boolean> finished) {
         worker.execute(() -> {
             if (!stillStopped.getAsBoolean()) { main.post(() -> finished.accept(null)); return; }
-            boolean disabled = setUsbDebuggingOff(c, stillStopped);
-            if (disabled) Events.add(c, Events.INFO, "Turned off USB debugging after Hush stopped");
+            // Leave the wireless transport available while the helper checks and turns off USB.
+            boolean usbOff = setUsbDebuggingOff(c, stillStopped);
+            if (stillStopped.getAsBoolean() && debuggingOn(c)) {
+                setDebugging(c, false);
+                if (stillStopped.getAsBoolean() && debuggingOn(c)) Shell.run(Commands.WIRELESS_DEBUGGING_OFF);
+            }
+            boolean disabled = usbOff && !debuggingOn(c);
+            if (disabled) Events.add(c, Events.INFO, "Turned off USB and wireless debugging after Hush stopped");
             main.post(() -> finished.accept(disabled));
         });
     }

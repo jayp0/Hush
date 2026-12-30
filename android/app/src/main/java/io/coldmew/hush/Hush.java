@@ -29,7 +29,7 @@ final class Hush {
         Prefs p = new Prefs(c);
         p.enabled(on);
         if (on) {
-            UsbDebuggingStop.cancel(c);
+            DebuggingStop.cancel(c);
             Events.add(c, Events.INFO, "Hush turned on");
             applyDns(c);
             BackgroundAudio.apply(c);
@@ -245,13 +245,13 @@ final class Hush {
     public static class Receiver extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
             String a = i.getAction();
-            if (ACTION_OFF.equals(a)) UsbDebuggingStop.stopInBackground(c);
-            else if (UsbDebuggingStop.ACTION_DISABLE.equals(a) || UsbDebuggingStop.ACTION_KEEP.equals(a)) {
+            if (ACTION_OFF.equals(a)) DebuggingStop.stopInBackground(c);
+            else if (DebuggingStop.ACTION_DISABLE.equals(a) || DebuggingStop.ACTION_KEEP.equals(a)) {
                 String request = i.getData() == null ? null : i.getData().getSchemeSpecificPart();
                 PendingResult done = goAsync();
-                UsbDebuggingStop.answer(c, request, UsbDebuggingStop.ACTION_DISABLE.equals(a), disabled -> {
+                DebuggingStop.answer(c, request, DebuggingStop.ACTION_DISABLE.equals(a), disabled -> {
                     try {
-                        if (disabled != null) UsbDebuggingStop.notifyResult(c, disabled);
+                        if (disabled != null) DebuggingStop.notifyResult(c, disabled);
                     } finally {
                         done.finish();
                     }

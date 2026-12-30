@@ -15,8 +15,10 @@ final class Prefs {
 
     boolean enabled() { return sp.getBoolean("enabled", false); }
     void enabled(boolean v) { sp.edit().putBoolean("enabled", v).apply(); }
-    String usbDebuggingRequest() { return sp.getString("usb_debugging_request", null); }
-    void usbDebuggingRequest(String request) { sp.edit().putString("usb_debugging_request", request).apply(); }
+    boolean askToTurnOffDebugging() { return sp.getBoolean("ask_to_turn_off_debugging", false); }
+    void askToTurnOffDebugging(boolean on) { sp.edit().putBoolean("ask_to_turn_off_debugging", on).apply(); }
+    String debuggingStopRequest() { return sp.getString("debugging_stop_request", null); }
+    void debuggingStopRequest(String request) { sp.edit().putString("debugging_stop_request", request).apply(); }
 
     // The DNS filter is off for new installs (skipping does not need it, and it takes Android's only
     // VPN slot). Until 1.0.3 it was on by default and stored only when changed, so an existing

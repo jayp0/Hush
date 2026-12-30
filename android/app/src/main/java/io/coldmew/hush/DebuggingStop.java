@@ -1,5 +1,6 @@
 package io.coldmew.hush;
 
+import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -12,52 +13,61 @@ import android.provider.Settings;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-// A request belongs to one stop. An old notification cannot change USB debugging after Hush restarts.
-final class UsbDebuggingStop {
-    static final String ACTION_DISABLE = "io.coldmew.hush.DISABLE_USB_DEBUGGING";
-    static final String ACTION_KEEP = "io.coldmew.hush.KEEP_USB_DEBUGGING";
+// A request belongs to one stop. An old notification cannot change debugging after Hush restarts.
+final class DebuggingStop {
+    static final String ACTION_DISABLE = "io.coldmew.hush.DISABLE_DEBUGGING";
+    static final String ACTION_KEEP = "io.coldmew.hush.KEEP_DEBUGGING";
     private static final int NOTIFICATION = 5;
     private static String checking;
     private static volatile String changing;
 
-    private UsbDebuggingStop() {}
+    private DebuggingStop() {}
 
     static void stop(Context context, Consumer<String> prompt) {
         Context c = context.getApplicationContext();
         Prefs p = new Prefs(c);
         if (!p.enabled()) return;
         Hush.setEnabled(c, false);
+        if (!p.askToTurnOffDebugging()) return;
         String request = UUID.randomUUID().toString();
         checking = request;
-        HelperControl.checkUsbDebugging(c, on -> {
-            if (!request.equals(checking) || p.enabled()) return;
+        HelperControl.checkDebugging(c, on -> {
+            if (!request.equals(checking) || p.enabled() || !p.askToTurnOffDebugging()) return;
             checking = null;
             if (!on) return;
-            p.usbDebuggingRequest(request);
+            p.debuggingStopRequest(request);
             prompt.accept(request);
         });
     }
 
-    static boolean stopInBackground(Context context) {
-        Context c = context.getApplicationContext();
+    static void stopInBackground(Context c) {
         stop(c, request -> {
             if (canNotify(c)) notifyChoice(c, request);
         });
-        return canNotify(c);
+    }
+
+    static AlertDialog confirmation(Context c, String request, Consumer<Boolean> finished) {
+        return new AlertDialog.Builder(c)
+                .setTitle(R.string.debug_stop_title)
+                .setMessage(R.string.debug_stop_question)
+                .setNegativeButton(R.string.debug_stop_keep, (d, w) -> answer(c, request, false, finished))
+                .setPositiveButton(R.string.debug_stop_disable, (d, w) -> answer(c, request, true, finished))
+                .setOnCancelListener(d -> answer(c, request, false, finished))
+                .create();
     }
 
     private static void notifyChoice(Context c, String request) {
         PendingIntent keep = action(c, ACTION_KEEP, request);
         Notification.Action.Builder disable = new Notification.Action.Builder(null,
-                c.getString(R.string.usb_stop_disable), action(c, ACTION_DISABLE, request));
+                c.getString(R.string.debug_stop_disable), action(c, ACTION_DISABLE, request));
         if (Build.VERSION.SDK_INT >= 31) disable.setAuthenticationRequired(true);
         manager(c).notify(NOTIFICATION, notification(c)
-                .setContentTitle(c.getString(R.string.usb_stop_title))
-                .setContentText(c.getString(R.string.usb_stop_question))
+                .setContentTitle(c.getString(R.string.debug_stop_title))
+                .setContentText(c.getString(R.string.debug_stop_question))
                 .setDeleteIntent(keep)
                 .addAction(disable.build())
                 .addAction(new Notification.Action.Builder(null,
-                        c.getString(R.string.usb_stop_keep), keep).build())
+                        c.getString(R.string.debug_stop_keep), keep).build())
                 .build());
     }
 
@@ -70,13 +80,13 @@ final class UsbDebuggingStop {
     static void cancel(Context c) {
         checking = null;
         changing = null;
-        new Prefs(c).usbDebuggingRequest(null);
+        new Prefs(c).debuggingStopRequest(null);
         manager(c).cancel(NOTIFICATION);
     }
 
     static boolean current(Context c, String request) {
         Prefs p = new Prefs(c);
-        return request != null && !p.enabled() && request.equals(p.usbDebuggingRequest());
+        return request != null && !p.enabled() && p.askToTurnOffDebugging() && request.equals(p.debuggingStopRequest());
     }
 
     // A null result means the request was dismissed or became stale.
@@ -86,7 +96,7 @@ final class UsbDebuggingStop {
         cancel(c);
         if (!disable) { finished.accept(null); return; }
         changing = request;
-        Hush.afterStopAudio(c, () -> HelperControl.disableUsbDebugging(c,
+        Hush.afterStopAudio(c, () -> HelperControl.disableDebugging(c,
                 () -> request.equals(changing) && !new Prefs(c).enabled(), result -> {
             if (!request.equals(changing) || new Prefs(c).enabled()) {
                 finished.accept(null);
@@ -99,11 +109,11 @@ final class UsbDebuggingStop {
 
     static void notifyResult(Context c, boolean disabled) {
         Notification.Builder notice = notification(c).setAutoCancel(true);
-        if (disabled) notice.setContentTitle(c.getString(R.string.usb_stop_disabled));
+        if (disabled) notice.setContentTitle(c.getString(R.string.debug_stop_disabled));
         else {
             Intent settings = new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS);
-            notice.setContentTitle(c.getString(R.string.usb_stop_manual_title))
-                    .setContentText(c.getString(R.string.usb_stop_manual))
+            notice.setContentTitle(c.getString(R.string.debug_stop_manual_title))
+                    .setContentText(c.getString(R.string.debug_stop_manual))
                     .setContentIntent(PendingIntent.getActivity(c, NOTIFICATION, settings, PendingIntent.FLAG_IMMUTABLE));
         }
         manager(c).notify(NOTIFICATION, notice.build());
@@ -123,7 +133,7 @@ final class UsbDebuggingStop {
 
     private static PendingIntent action(Context c, String action, String request) {
         Intent i = new Intent(c, Hush.Receiver.class).setAction(action)
-                .setData(Uri.fromParts("hush-usb", request, null));
+                .setData(Uri.fromParts("hush-debugging", request, null));
         return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_IMMUTABLE);
     }
 }

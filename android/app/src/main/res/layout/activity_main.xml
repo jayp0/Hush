@@ -207,6 +207,10 @@
 
             <View style="@style/Divider" />
 
+            <include android:id="@+id/opt_ask_debugging" layout="@layout/row_switch" />
+
+            <View style="@style/Divider" />
+
             <include android:id="@+id/opt_update" layout="@layout/row_nav" />
 
             <View style="@style/Divider" />

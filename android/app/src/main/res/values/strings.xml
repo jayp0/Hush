@@ -188,14 +188,16 @@
         <item quantity="other">%1$d ad breaks skipped · %2$d muted</item>
     </plurals>
     <string name="notif_stop">Turn off</string>
-    <string name="usb_stop_title">Hush is off</string>
-    <string name="usb_stop_question">Turn off USB debugging too?</string>
-    <string name="usb_stop_disable">Turn off USB debugging</string>
-    <string name="usb_stop_keep">Keep it on</string>
-    <string name="usb_stop_disabled">USB debugging is off</string>
-    <string name="usb_stop_manual_title">Check USB debugging</string>
-    <string name="usb_stop_manual">Open Developer options to check or turn off USB debugging.</string>
-    <string name="usb_stop_settings">Developer options</string>
+    <string name="opt_ask_debugging">Ask to turn off debugging</string>
+    <string name="opt_ask_debugging_desc">When Hush turns off, ask to turn off USB and wireless debugging.</string>
+    <string name="debug_stop_title">Hush is off</string>
+    <string name="debug_stop_question">Turn off USB and wireless debugging?</string>
+    <string name="debug_stop_disable">Turn off debugging</string>
+    <string name="debug_stop_keep">Keep settings</string>
+    <string name="debug_stop_disabled">USB and wireless debugging are off</string>
+    <string name="debug_stop_manual_title">Check debugging settings</string>
+    <string name="debug_stop_manual">Open Developer options to check the USB debugging and Wireless debugging switches.</string>
+    <string name="debug_stop_settings">Developer options</string>
     <string name="alert_resume_title">Spotify didn\'t resume</string>
     <string name="alert_resume_text">The ad was removed, but playback didn\'t restart. Tap to open Spotify.</string>
     <string name="alert_resume_text_xiaomi">The ad was removed, but playback didn\'t restart. On Xiaomi phones, allow Autostart for Spotify and set its battery saver to No restrictions (Settings, Apps, Spotify). Tap to open Spotify.</string>

@@ -9,6 +9,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
+import android.view.WindowManager;
 
 // Quick Settings tile: the master switch from the notification shade. Turning Hush off always works
 // from here. Turning it on works from here whenever Hush needs nothing from the user; otherwise the
@@ -36,7 +37,7 @@ public class QuickTile extends TileService {
     @Override public void onClick() {
         Prefs p = new Prefs(this);
         if (p.enabled()) {
-            if (!UsbDebuggingStop.stopInBackground(this)) openApp(false);
+            DebuggingStop.stop(this, this::showDebuggingChoice);
             render();
             return;
         }
@@ -53,6 +54,21 @@ public class QuickTile extends TileService {
         // start (no Wi-Fi, Wireless debugging off), its notification says what to do.
         if (Prefs.MODE_RESTART.equals(p.mode()) && !Shell.ready()) HelperControl.ensure(this, true, true);
         render();
+    }
+
+    private void showDebuggingChoice(String request) {
+        Runnable prompt = () -> {
+            if (!DebuggingStop.current(this, request)) return;
+            try {
+                showDialog(DebuggingStop.confirmation(this, request, disabled -> {
+                    if (disabled != null) DebuggingStop.notifyResult(this, disabled);
+                }));
+            } catch (WindowManager.BadTokenException | SecurityException e) {
+                openApp(false);
+            }
+        };
+        if (isLocked()) unlockAndRun(prompt);
+        else prompt.run();
     }
 
     // Turning on needs a screen for what the power button would ask for (see MainActivity.turnOn and

@@ -84,6 +84,8 @@ public class CommandsTest {
         assertEquals("settings get global adb_enabled", Commands.build(Commands.USB_DEBUGGING_STATE, null));
         assertEquals("settings put global adb_enabled 1", Commands.build(Commands.USB_DEBUGGING_ON, null));
         assertEquals("settings put global adb_enabled 1", Commands.build(Commands.USB_DEBUGGING_ON, "x; reboot"));
+        assertEquals("settings put global adb_enabled 0 && settings get global adb_enabled",
+                Commands.build(Commands.USB_DEBUGGING_OFF, "x; reboot"));
     }
 
     // Muting Spotify (Android Auto) touches only Spotify's PLAY_AUDIO, whatever the argument.

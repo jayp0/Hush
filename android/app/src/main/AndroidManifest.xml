@@ -13,8 +13,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Only used to update Hush itself when its helper is not running (Android asks to allow it). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Granted only by Hush's own helper (adb), never asked for: lets Hush switch Wireless
-         debugging (adb_wifi_enabled) on and off after a reboot. Nothing else is written. -->
+    <!-- Granted by Hush's helper for the Wireless debugging and USB debugging settings. -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />

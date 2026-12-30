@@ -188,6 +188,14 @@
         <item quantity="other">%1$d ad breaks skipped · %2$d muted</item>
     </plurals>
     <string name="notif_stop">Turn off</string>
+    <string name="usb_stop_title">Hush is off</string>
+    <string name="usb_stop_question">Turn off USB debugging too?</string>
+    <string name="usb_stop_disable">Turn off USB debugging</string>
+    <string name="usb_stop_keep">Keep it on</string>
+    <string name="usb_stop_disabled">USB debugging is off</string>
+    <string name="usb_stop_manual_title">Check USB debugging</string>
+    <string name="usb_stop_manual">Open Developer options to check or turn off USB debugging.</string>
+    <string name="usb_stop_settings">Developer options</string>
     <string name="alert_resume_title">Spotify didn\'t resume</string>
     <string name="alert_resume_text">The ad was removed, but playback didn\'t restart. Tap to open Spotify.</string>
     <string name="alert_resume_text_xiaomi">The ad was removed, but playback didn\'t restart. On Xiaomi phones, allow Autostart for Spotify and set its battery saver to No restrictions (Settings, Apps, Spotify). Tap to open Spotify.</string>

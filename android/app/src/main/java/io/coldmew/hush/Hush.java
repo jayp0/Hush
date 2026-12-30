@@ -29,6 +29,7 @@ final class Hush {
         Prefs p = new Prefs(c);
         p.enabled(on);
         if (on) {
+            UsbDebuggingStop.cancel(c);
             Events.add(c, Events.INFO, "Hush turned on");
             applyDns(c);
             BackgroundAudio.apply(c);
@@ -62,6 +63,14 @@ final class Hush {
     // thread, one at a time so a mute and the unmute after it never swap places.
     private static final java.util.concurrent.ExecutorService SPOTIFY_AUDIO =
             java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    static void afterStopAudio(Context c, Runnable action) {
+        // A delayed phone-volume retry may still need the helper. Spotify's unmute is already
+        // queued on this executor and stays ahead of the USB debugging change.
+        if (new Prefs(c).mutedByUs())
+            AUDIO_CHECK.postDelayed(() -> SPOTIFY_AUDIO.execute(action), 1700);
+        else SPOTIFY_AUDIO.execute(action);
+    }
 
     // Mutes an ad. Android Auto plays Spotify's audio itself, so the phone's music volume does not
     // reach the car: there Spotify is muted directly (needs the helper or Shizuku). Elsewhere the
@@ -236,7 +245,18 @@ final class Hush {
     public static class Receiver extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
             String a = i.getAction();
-            if (ACTION_OFF.equals(a)) setEnabled(c, false);
+            if (ACTION_OFF.equals(a)) UsbDebuggingStop.stopInBackground(c);
+            else if (UsbDebuggingStop.ACTION_DISABLE.equals(a) || UsbDebuggingStop.ACTION_KEEP.equals(a)) {
+                String request = i.getData() == null ? null : i.getData().getSchemeSpecificPart();
+                PendingResult done = goAsync();
+                UsbDebuggingStop.answer(c, request, UsbDebuggingStop.ACTION_DISABLE.equals(a), disabled -> {
+                    try {
+                        if (disabled != null) UsbDebuggingStop.notifyResult(c, disabled);
+                    } finally {
+                        done.finish();
+                    }
+                });
+            }
             else if (Updater.ACTION_LATER.equals(a)) Updater.cancelNotice(c);   // this version is not announced again
             else if (SleepTimer.ACTION_SLEEP.equals(a)) SleepTimer.fireFromAlarm(c);
             else if (ACTION_RESUME.equals(a)) {   // "tap to resume skipping"

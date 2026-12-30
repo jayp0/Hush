@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private View optUpdate, optUpdateCheck;
     private android.app.AlertDialog updating;
+    private AlertDialog usbStopDialog;
     private View optSleep, optCar, statusDetails, setupSection, choiceSkip, choiceMute, choiceOff, optDns, optAuto;
     private ImageButton power;
     private TextView statusTitle, statusDesc;
@@ -98,7 +99,7 @@ public class MainActivity extends Activity {
 
         power.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
-            if (prefs.enabled()) Hush.setEnabled(this, false);
+            if (prefs.enabled()) askUsbDebugging(UsbDebuggingStop.stop(this));
             else turnOn();
             refresh();
         });
@@ -163,6 +164,34 @@ public class MainActivity extends Activity {
         if (i.getBooleanExtra(QuickTile.EXTRA_TURN_ON, false)) turnOn();
     }
 
+    private void askUsbDebugging(String request) {
+        if (usbStopDialog != null || !UsbDebuggingStop.current(this, request)) return;
+        usbStopDialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.usb_stop_title)
+                .setMessage(R.string.usb_stop_question)
+                .setNegativeButton(R.string.usb_stop_keep,
+                        (dialog, which) -> UsbDebuggingStop.answer(this, request, false, result -> {}))
+                .setPositiveButton(R.string.usb_stop_disable, (dialog, which) ->
+                        UsbDebuggingStop.answer(this, request, true, disabled -> {
+                            if (disabled == null) return;
+                            if (isFinishing() || isDestroyed()) {
+                                UsbDebuggingStop.notifyResult(this, disabled);
+                            } else if (disabled) {
+                                toast(R.string.usb_stop_disabled);
+                            } else {
+                                new AlertDialog.Builder(this).setTitle(R.string.usb_stop_manual_title)
+                                        .setMessage(R.string.usb_stop_manual)
+                                        .setNegativeButton(android.R.string.cancel, null)
+                                        .setPositiveButton(R.string.usb_stop_settings, (d, w) ->
+                                                open(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
+                                        .show();
+                            }
+                        }))
+                .setOnCancelListener(dialog -> UsbDebuggingStop.answer(this, request, false, result -> {}))
+                .show();
+        usbStopDialog.setOnDismissListener(dialog -> usbStopDialog = null);
+    }
+
     // Update to the latest release: Hush checks, downloads and verifies it, then installs it
     // (through its helper without any prompt, or with Android's installer). Settings are kept.
     private void startUpdate() {
@@ -187,6 +216,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        askUsbDebugging(prefs.usbDebuggingRequest());
         Events.listen(refreshEvents);
         HushHelper.addListener(helperChanged);
         ui.post(ticker);
@@ -212,6 +242,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (usbStopDialog != null) usbStopDialog.dismiss();
         super.onDestroy();
         try {
             Shizuku.removeBinderReceivedListener(binderUp);

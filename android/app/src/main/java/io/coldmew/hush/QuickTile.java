@@ -36,17 +36,17 @@ public class QuickTile extends TileService {
     @Override public void onClick() {
         Prefs p = new Prefs(this);
         if (p.enabled()) {
-            Hush.setEnabled(this, false);
+            if (!UsbDebuggingStop.stopInBackground(this)) openApp(false);
             render();
             return;
         }
-        if (needsApp(p)) { openApp(); return; }
+        if (needsApp(p)) { openApp(true); return; }
         try {
             Hush.setEnabled(this, true);
         } catch (IllegalStateException e) {
             // Android 12+ may not let Hush start the DNS filter (a foreground service) from the
             // shade while it is in the background: the app, in front, finishes turning on.
-            openApp();
+            openApp(true);
             return;
         }
         // As the power button: skipping needs Hush's helper, started in the background. If it can't
@@ -71,8 +71,8 @@ public class QuickTile extends TileService {
     // wrapping this in unlockAndRun asks twice and the second launch is lost (seen on Android 17).
     @SuppressWarnings("deprecation")
     @SuppressLint("StartActivityAndCollapseDeprecated")   // the Intent form only below Android 14, which has no other
-    private void openApp() {
-        Intent i = new Intent(this, MainActivity.class).putExtra(EXTRA_TURN_ON, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    private void openApp(boolean turnOn) {
+        Intent i = new Intent(this, MainActivity.class).putExtra(EXTRA_TURN_ON, turnOn).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         // Android 14+ takes only a PendingIntent here (an Intent throws).
         if (Build.VERSION.SDK_INT >= 34)
             startActivityAndCollapse(PendingIntent.getActivity(this, 14, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));

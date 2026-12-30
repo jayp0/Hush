@@ -38,8 +38,7 @@ import java.util.concurrent.Executors;
 //    is switched off again and kept off only if the helper survives that on this phone.
 //  - On a rooted phone the user may choose root instead (Root): the helper is then started with su,
 //    with no Wi-Fi or Wireless debugging involved; the same restart limits and notices apply.
-// Hush only ever changes the Wireless debugging setting (never USB debugging or Developer options),
-// and only with WRITE_SECURE_SETTINGS (granted once by the helper) on Android 13+.
+// Hush uses the helper or its existing settings permission for the individual debugging switches.
 final class HelperControl {
     enum Result { READY, UNSUPPORTED, NOT_PAIRED, NO_WIFI, DEBUGGING_OFF, FAILED }
 
@@ -360,6 +359,32 @@ final class HelperControl {
         if (!"1".equals(Shell.run(Commands.USB_DEBUGGING_STATE).trim())) return false;
         Events.add(c, Events.INFO, "Turned on USB debugging, so skipping keeps working when Wi-Fi is off");
         return true;
+    }
+
+    static void disableUsbDebugging(Context c, java.util.function.BooleanSupplier stillStopped,
+                                    java.util.function.Consumer<Boolean> finished) {
+        // Run after in-flight helper work that could have enabled USB debugging.
+        worker.execute(() -> {
+            if (!stillStopped.getAsBoolean()) { main.post(() -> finished.accept(null)); return; }
+            boolean disabled = setUsbDebuggingOff(c, stillStopped);
+            if (disabled) Events.add(c, Events.INFO, "Turned off USB debugging after Hush stopped");
+            main.post(() -> finished.accept(disabled));
+        });
+    }
+
+    private static boolean setUsbDebuggingOff(Context c, java.util.function.BooleanSupplier stillStopped) {
+        if ("0".equals(Shell.run(Commands.USB_DEBUGGING_STATE).trim())) return true;
+        if (!stillStopped.getAsBoolean()) return false;
+        if (canToggleDebugging(c)) {
+            try {
+                if (Settings.Global.putInt(c.getContentResolver(), Settings.Global.ADB_ENABLED, 0)) {
+                    // adbd can stop immediately if Wireless debugging is off as well.
+                    String state = Shell.run(Commands.USB_DEBUGGING_STATE).trim();
+                    if (state.isEmpty() || "0".equals(state)) return true;
+                }
+            } catch (SecurityException ignored) {}
+        }
+        return stillStopped.getAsBoolean() && "0".equals(Shell.run(Commands.USB_DEBUGGING_OFF).trim());
     }
 
     private static void onDied(Context c) {

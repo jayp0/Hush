@@ -17,22 +17,36 @@ final class UsbDebuggingStop {
     static final String ACTION_DISABLE = "io.coldmew.hush.DISABLE_USB_DEBUGGING";
     static final String ACTION_KEEP = "io.coldmew.hush.KEEP_USB_DEBUGGING";
     private static final int NOTIFICATION = 5;
+    private static String checking;
     private static volatile String changing;
 
     private UsbDebuggingStop() {}
 
-    static String stop(Context c) {
-        if (!new Prefs(c).enabled()) return null;
+    static void stop(Context context, Consumer<String> prompt) {
+        Context c = context.getApplicationContext();
+        Prefs p = new Prefs(c);
+        if (!p.enabled()) return;
         Hush.setEnabled(c, false);
         String request = UUID.randomUUID().toString();
-        new Prefs(c).usbDebuggingRequest(request);
-        return request;
+        checking = request;
+        HelperControl.checkUsbDebugging(c, on -> {
+            if (!request.equals(checking) || p.enabled()) return;
+            checking = null;
+            if (!on) return;
+            p.usbDebuggingRequest(request);
+            prompt.accept(request);
+        });
     }
 
-    static boolean stopInBackground(Context c) {
-        String request = stop(c);
-        if (request == null) return true;
-        if (!canNotify(c)) return false;
+    static boolean stopInBackground(Context context) {
+        Context c = context.getApplicationContext();
+        stop(c, request -> {
+            if (canNotify(c)) notifyChoice(c, request);
+        });
+        return canNotify(c);
+    }
+
+    private static void notifyChoice(Context c, String request) {
         PendingIntent keep = action(c, ACTION_KEEP, request);
         Notification.Action.Builder disable = new Notification.Action.Builder(null,
                 c.getString(R.string.usb_stop_disable), action(c, ACTION_DISABLE, request));
@@ -45,7 +59,6 @@ final class UsbDebuggingStop {
                 .addAction(new Notification.Action.Builder(null,
                         c.getString(R.string.usb_stop_keep), keep).build())
                 .build());
-        return true;
     }
 
     static boolean canNotify(Context c) {
@@ -55,6 +68,7 @@ final class UsbDebuggingStop {
     }
 
     static void cancel(Context c) {
+        checking = null;
         changing = null;
         new Prefs(c).usbDebuggingRequest(null);
         manager(c).cancel(NOTIFICATION);

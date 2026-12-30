@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
 
         power.setOnClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
-            if (prefs.enabled()) askUsbDebugging(UsbDebuggingStop.stop(this));
+            if (prefs.enabled()) UsbDebuggingStop.stop(this, this::askUsbDebugging);
             else turnOn();
             refresh();
         });
@@ -165,7 +165,7 @@ public class MainActivity extends Activity {
     }
 
     private void askUsbDebugging(String request) {
-        if (usbStopDialog != null || !UsbDebuggingStop.current(this, request)) return;
+        if (isFinishing() || isDestroyed() || usbStopDialog != null || !UsbDebuggingStop.current(this, request)) return;
         usbStopDialog = new AlertDialog.Builder(this)
                 .setTitle(R.string.usb_stop_title)
                 .setMessage(R.string.usb_stop_question)
@@ -450,6 +450,7 @@ public class MainActivity extends Activity {
     // ---- rendering ----
 
     private void refresh() {
+        if (hasWindowFocus() && !UsbDebuggingStop.canNotify(this)) askUsbDebugging(prefs.usbDebuggingRequest());
         boolean on = prefs.enabled();
         boolean listener = Hush.listenerEnabled(this);
         boolean shizuku = Shell.ready();
@@ -658,7 +659,7 @@ public class MainActivity extends Activity {
             int desc = !tap ? R.string.setup_skip_off : HelperControl.debuggingOn(this) ? R.string.setup_skip_resume_on : R.string.setup_skip_resume;
             setupRow(R.string.setup_skip, desc,
                     tap ? R.string.action_resume : R.string.action_open, v -> {
-                        if (tap) { v.setEnabled(false); HelperControl.ensure(this, true, true); }
+                        if (tap) { v.setEnabled(false); HelperControl.resume(this); }
                         else openSkipSetup();
                     });
         } else {

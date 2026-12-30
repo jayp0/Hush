@@ -150,9 +150,13 @@ final class HelperControl {
     // ---- starting ----
 
     // Blocking (never on the main thread). mayEnable: Hush may turn Wireless debugging on first.
-    static synchronized Result start(Context ctx, boolean mayEnable) {
+    static Result start(Context c, boolean mayEnable) {
+        return start(c, mayEnable, false);
+    }
+
+    private static synchronized Result start(Context ctx, boolean mayEnable, boolean repairDiscovery) {
         Context c = ctx.getApplicationContext();
-        Result r = startLocked(c, mayEnable);
+        Result r = startLocked(c, mayEnable, repairDiscovery);
         last = r;
         Log.i(Hush.TAG, "helper start: " + r + (r == Result.READY ? "" : " " + lastError));
         // A failed start is shown in the activity log (once per reason), for the user and bug reports.
@@ -164,6 +168,10 @@ final class HelperControl {
     }
 
     private static Result startLocked(Context c, boolean mayEnable) {
+        return startLocked(c, mayEnable, false);
+    }
+
+    private static Result startLocked(Context c, boolean mayEnable, boolean repairDiscovery) {
         if (HushHelper.ready()) return Result.READY;
         if (!supported()) return Result.UNSUPPORTED;
         if (new Prefs(c).root()) {   // needs neither Wi-Fi nor Wireless debugging
@@ -179,6 +187,13 @@ final class HelperControl {
         // Just switched on, Wireless debugging can take longer than 10 s to announce its port (seen
         // on Xiaomi): one more look before calling the start failed.
         if (port <= 0 && !wasOn && debuggingOn(c)) port = AdbMdns.find(c, AdbMdns.TLS_CONNECT, 10000);
+        // An explicit Resume may refresh an already-enabled Wireless debugging service whose
+        // port is no longer being announced. Automatic starts still respect the existing switch.
+        if (port <= 0 && wasOn && repairDiscovery && wanted(c) && canToggleDebugging(c)
+                && setDebugging(c, false)) {
+            SystemClock.sleep(1000);
+            if (setDebugging(c, true) && wanted(c)) port = AdbMdns.find(c, AdbMdns.TLS_CONNECT, 10000);
+        }
         if (port <= 0) {
             lastError = "Wireless debugging port not found";
             return debuggingOn(c) ? Result.FAILED : Result.DEBUGGING_OFF;
@@ -283,15 +298,23 @@ final class HelperControl {
         });
     }
 
+    static void resume(Context c) {
+        ensure(c, true, true, true);
+    }
+
     // Starts the helper in the background unless a start is already queued.
-    static void ensure(Context ctx, boolean mayEnable, boolean notifyOnFailure) {
+    static void ensure(Context c, boolean mayEnable, boolean notifyOnFailure) {
+        ensure(c, mayEnable, notifyOnFailure, false);
+    }
+
+    private static void ensure(Context ctx, boolean mayEnable, boolean notifyOnFailure, boolean repairDiscovery) {
         Context c = ctx.getApplicationContext();
         if (pending) return;
         pending = true;
         worker.execute(() -> {
             pending = false;
             turnedOn = false;
-            Result r = start(c, mayEnable);
+            Result r = start(c, mayEnable, repairDiscovery);
             if (r != Result.READY && notifyOnFailure) notifyStopped(c, r);
             // Hush switched Wireless debugging on just for this start: switch it off again where the
             // phone passed the test (never when the user turned it on).
@@ -359,6 +382,15 @@ final class HelperControl {
         if (!"1".equals(Shell.run(Commands.USB_DEBUGGING_STATE).trim())) return false;
         Events.add(c, Events.INFO, "Turned on USB debugging, so skipping keeps working when Wi-Fi is off");
         return true;
+    }
+
+    static void checkUsbDebugging(Context c, java.util.function.Consumer<Boolean> result) {
+        // Android hides ADB_ENABLED from third-party settings reads. Only a live privileged
+        // backend can distinguish a confirmed enabled switch from an off or unknown one.
+        worker.execute(() -> {
+            boolean enabled = "1".equals(Shell.run(Commands.USB_DEBUGGING_STATE).trim());
+            main.post(() -> result.accept(enabled));
+        });
     }
 
     static void disableUsbDebugging(Context c, java.util.function.BooleanSupplier stillStopped,
